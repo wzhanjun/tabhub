@@ -1,9 +1,10 @@
 /**
- * 网址速记 TabNav — Popup 逻辑
- * 按设计图重构：头部+搜索+统计+卡片列表+底部
+ * 网址速记 TabNav — Popup 逻辑（ES Module）
+ * 使用 lib/store.js 作为数据层，lib/utils.js 共享工具函数
  */
 
-'use strict';
+import { Store } from '../lib/store.js';
+import { faviconUrl, domain, escapeHtml, timeAgo, getFallbackColor } from '../lib/utils.js';
 
 /* ======================== 状态 ======================== */
 let allSites = [];
@@ -19,89 +20,16 @@ const resultCount = $('result-count');
 const sortSelect = $('sort-select');
 const emptyState = $('empty-state');
 const statsText = $('stats');
-const toast = $('toast');
+const toastEl = $('toast');
 
-/* ======================== 标签颜色 ======================== */
-const TAG_COLORS = [
-  '#6366F1', '#EC4899', '#14B8A6', '#F59E0B',
-  '#8B5CF6', '#06B6D4', '#F97316', '#84CC16',
-  '#3B82F6', '#EF4444', '#A855F7', '#10B981',
-];
-
-function getTagColor(tag) {
-  let hash = 0;
-  for (let i = 0; i < tag.length; i++) {
-    hash = tag.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  return TAG_COLORS[Math.abs(hash) % TAG_COLORS.length];
-}
-
-/* ======================== 工具函数 ======================== */
-function getFaviconUrl(url) {
-  try {
-    const domain = new URL(url).hostname;
-    return `https://www.google.com/s2/favicons?domain=${domain}&sz=64`;
-  } catch {
-    return null;
-  }
-}
-
-function getDomain(url) {
-  try { return new URL(url).hostname.replace(/^www\./, ''); }
-  catch { return url; }
-}
-
-function getInitial(url) {
-  try {
-    const domain = new URL(url).hostname.replace(/^www\./, '');
-    return (domain[0] || '?').toUpperCase();
-  } catch { return '?'; }
-}
-
-function getFallbackColor(url) {
-  try {
-    const domain = new URL(url).hostname;
-    let hash = 0;
-    for (let i = 0; i < domain.length; i++) {
-      hash = domain.charCodeAt(i) + ((hash << 5) - hash);
-    }
-    return TAG_COLORS[Math.abs(hash) % TAG_COLORS.length];
-  } catch { return '#6366F1'; }
-}
-
-function escapeHtml(str) {
-  if (!str) return '';
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
-
+/* ======================== Toast ======================== */
 function showToast(message, type = '') {
-  toast.textContent = message;
-  toast.className = 'toast show' + (type ? ' ' + type : '');
+  toastEl.textContent = message;
+  toastEl.className = 'toast show' + (type ? ' ' + type : '');
   clearTimeout(showToast._timer);
   showToast._timer = setTimeout(() => {
-    toast.className = 'toast';
+    toastEl.className = 'toast';
   }, 2000);
-}
-
-function genId() {
-  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-}
-
-/* ======================== 数据读写（与 newtab 共享 tabhub_sites） ======================== */
-const STORAGE_KEY = 'tabhub_sites';
-
-async function loadSites() {
-  const data = await chrome.storage.local.get(STORAGE_KEY);
-  allSites = data[STORAGE_KEY] || [];
-}
-
-async function saveSites() {
-  await chrome.storage.local.set({ [STORAGE_KEY]: allSites });
 }
 
 /* ======================== 过滤 + 排序 ======================== */
@@ -123,7 +51,7 @@ function getFilteredSites() {
   } else if (sortMode === 'visits') {
     list.sort((a, b) => {
       if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
-      return (b.visitCount || 0) - (a.visitCount || 0);
+      return (b.lastUsed || 0) - (a.lastUsed || 0);
     });
   } else {
     list.sort((a, b) => {
@@ -166,12 +94,12 @@ function renderSites() {
 
   let html = '';
   sites.forEach((site) => {
-    const favUrl = site.iconUrl || site.favicon || getFaviconUrl(site.url);
-    const domain = getDomain(site.url);
-    const initial = getInitial(site.url);
+    const favUrl = site.favicon || faviconUrl(site.url);
+    const siteDomain = domain(site.url);
+    const initial = (siteDomain[0] || '?').toUpperCase();
     const fallbackColor = getFallbackColor(site.url);
     const faviconHtml = favUrl
-      ? `<img class="site-favicon-img" src="${favUrl}" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" />
+      ? `<img class="site-favicon-img" src="${escapeHtml(favUrl)}" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" />
          <span class="favicon-fallback" style="display:none;background:${fallbackColor}">${escapeHtml(initial)}</span>`
       : `<span class="favicon-fallback" style="background:${fallbackColor}">${escapeHtml(initial)}</span>`;
 
@@ -184,7 +112,7 @@ function renderSites() {
       <div class="site-favicon">${faviconHtml}</div>
       <div class="site-info">
         <div class="site-title">${escapeHtml(site.title)}</div>
-        <div class="site-url">${escapeHtml(domain)}</div>
+        <div class="site-url">${escapeHtml(siteDomain)}</div>
       </div>
       <div class="site-actions">
         <button class="action-btn pin-btn ${site.pinned ? 'active' : ''}" data-action="pin" data-id="${site.id}" title="${site.pinned ? '取消收藏' : '收藏'}">
@@ -198,6 +126,10 @@ function renderSites() {
   });
 
   sitesList.innerHTML = html;
+  // 仅首次渲染/数据变化时触发入场动画
+  sitesList.classList.add('animate-in');
+  clearTimeout(renderSites._animTimer);
+  renderSites._animTimer = setTimeout(() => sitesList.classList.remove('animate-in'), 300);
 }
 
 function renderStats() {
@@ -222,7 +154,9 @@ async function saveCurrentTab() {
       showToast('系统页面无法保存', 'warning');
       return;
     }
-    if (allSites.some((s) => s.url === tab.url)) {
+    // 去重检查
+    const existing = await Store.getAll();
+    if (existing.some((s) => s.url === tab.url)) {
       showToast('该网址已存在', 'warning');
       return;
     }
@@ -242,21 +176,13 @@ async function saveCurrentTab() {
       description = result?.result || '';
     } catch { /* 部分页面无法注入脚本，忽略 */ }
 
-    const site = {
-      id: genId(),
+    await Store.add({
       title: tab.title || tab.url,
       url: tab.url,
       tags: [],
-      pinned: false,
-      visitCount: 0,
-      createdAt: Date.now(),
-      description: description,
-      iconUrl: '',
-    };
+      description,
+    });
 
-    allSites.unshift(site);
-    await saveSites();
-    render();
     showToast('已保存', 'success');
   } catch {
     showToast('保存失败', 'error');
@@ -294,8 +220,7 @@ function bindEvents() {
       if (sites.length > 0) {
         const s = sites[0];
         chrome.tabs.create({ url: s.url });
-        s.visitCount = (s.visitCount || 0) + 1;
-        saveSites();
+        Store.recordUse(s.id);
       }
     }
   });
@@ -307,25 +232,20 @@ function bindEvents() {
   });
 
   // 列表点击 / 操作按钮
-  sitesList.addEventListener('click', (e) => {
+  sitesList.addEventListener('click', async (e) => {
     const actionBtn = e.target.closest('.action-btn');
     if (actionBtn) {
       e.stopPropagation();
       const id = actionBtn.dataset.id;
       const action = actionBtn.dataset.action;
-      const site = allSites.find((s) => s.id === id);
-      if (!site) return;
 
       if (action === 'pin') {
-        site.pinned = !site.pinned;
-        saveSites();
-        renderSites();
-        showToast(site.pinned ? '已收藏' : '已取消收藏', 'success');
+        await Store.togglePin(id);
+        showToast('已收藏', 'success');
       } else if (action === 'delete') {
+        const site = allSites.find((s) => s.id === id);
         if (confirm('确定要删除「' + site.title + '」吗？')) {
-          allSites = allSites.filter((s) => s.id !== id);
-          saveSites();
-          render();
+          await Store.remove(id);
           showToast('已删除', 'success');
         }
       }
@@ -338,8 +258,7 @@ function bindEvents() {
       const site = allSites.find((s) => s.id === id);
       if (site) {
         chrome.tabs.create({ url: site.url });
-        site.visitCount = (site.visitCount || 0) + 1;
-        saveSites();
+        Store.recordUse(id);
       }
     }
   });
@@ -363,18 +282,16 @@ function bindEvents() {
     }
   });
 
-  // 监听 storage 变化
-  chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes[STORAGE_KEY]) {
-      allSites = changes[STORAGE_KEY].newValue || [];
-      render();
-    }
+  // 监听 storage 变化（通过 Store 的 onChange 机制）
+  Store.onChange(async () => {
+    allSites = await Store.getAll();
+    render();
   });
 }
 
 /* ======================== 初始化 ======================== */
 async function init() {
-  await loadSites();
+  allSites = await Store.getAll();
   bindEvents();
   render();
   searchInput.focus();

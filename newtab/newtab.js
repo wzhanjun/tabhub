@@ -3,19 +3,10 @@ import { Store } from '../lib/store.js';
 import { Bookmarks } from '../lib/bookmarks.js';
 import { ReadingList } from '../lib/readinglist.js';
 import { GlobalSearch } from '../lib/search.js';
+import { TabHubSync } from '../lib/sync.js';
+import { faviconUrl, domain, timeAgo, emptyState, escapeHtml as esc } from '../lib/utils.js';
 
 // ====== 常量 ======
-const QUICK_TOOLS = [
-  { name: 'GitHub', url: 'https://github.com', color: '#24292e' },
-  { name: 'Google', url: 'https://google.com', color: '#4285f4' },
-  { name: 'YouTube', url: 'https://youtube.com', color: '#ff0000' },
-  { name: 'Stack Overflow', url: 'https://stackoverflow.com', color: '#f48024' },
-  { name: 'MDN', url: 'https://developer.mozilla.org', color: '#000000' },
-  { name: 'Figma', url: 'https://figma.com', color: '#a259ff' },
-  { name: 'ChatGPT', url: 'https://chat.openai.com', color: '#10a37f' },
-  { name: 'npm', url: 'https://npmjs.com', color: '#cb3837' },
-];
-
 const FAVICON_FALLBACK =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect fill='%23e8e8f0' width='28' height='28' rx='6'/%3E%3C/svg%3E";
 
@@ -70,47 +61,7 @@ const $btnImport = document.getElementById('btnImport');
 const $btnExport = document.getElementById('btnExport');
 const $fileImport = document.getElementById('fileImport');
 
-// ====== 工具函数 ======
-function esc(str) {
-  return String(str ?? '').replace(/[&<>"']/g, (c) =>
-    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])
-  );
-}
-
-function faviconUrl(url) {
-  try {
-    return `https://www.google.com/s2/favicons?domain=${new URL(url).hostname}&sz=64`;
-  } catch {
-    return FAVICON_FALLBACK;
-  }
-}
-
-function domain(url) {
-  try { return new URL(url).hostname.replace('www.', ''); } catch { return url || ''; }
-}
-
-function timeAgo(ts) {
-  if (!ts) return '';
-  const diff = Date.now() - ts;
-  const min = Math.floor(diff / 60000);
-  if (min < 1) return '刚刚';
-  if (min < 60) return `${min} 分钟前`;
-  const hr = Math.floor(min / 60);
-  if (hr < 24) return `${hr} 小时前`;
-  const day = Math.floor(hr / 24);
-  if (day < 30) return `${day} 天前`;
-  return new Date(ts).toLocaleDateString('zh-CN');
-}
-
-function emptyState(icon, text, hint) {
-  return `<div class="empty-state">
-    <div class="empty-icon">${icon}</div>
-    <div class="empty-text">${esc(text)}</div>
-    ${hint ? `<div class="empty-hint">${esc(hint)}</div>` : ''}
-  </div>`;
-}
-
-// 轻量 toast 通知
+// ====== 轻量 toast 通知 ======
 let _toastTimer;
 function toast(msg, type = 'info') {
   let $t = document.getElementById('toast');
@@ -126,7 +77,6 @@ function toast(msg, type = 'info') {
 }
 
 // 自动抓取网页描述：发消息给 service worker 代理 fetch（绕过 CORS）
-// service worker 有 host_permissions，fetch 不受跨域限制；用正则解析 meta（SW 无 DOM API）
 async function fetchDescription(rawUrl) {
   let url = rawUrl.trim();
   if (!/^https?:\/\//.test(url)) url = `https://${url}`;
@@ -154,14 +104,25 @@ async function renderSites() {
 
   let html = '';
 
-  // 快捷工具行 + 添加按钮并排
-  html += '<div class="quick-tools">';
-  for (const t of QUICK_TOOLS) {
-    html += `<a class="quick-tool" href="${esc(t.url)}" target="_blank" rel="noopener" style="background:${t.color}">
-      <img src="${faviconUrl(t.url)}" alt="" onerror="this.style.display='none'">${esc(t.name)}
+  // 最近使用记录（取最近8个有 lastUsed 的网址）
+  const recentSites = sorted.filter((s) => s.lastUsed).slice(0, 8);
+  html += '<div class="recent-bar">';
+  html += '<div class="recent-bar-header">';
+  html += '<div class="recent-bar-title">最近使用</div>';
+  html += '<button class="btn-primary btn-add-site" data-action="add-site">＋ 添加网址</button>';
+  html += '</div>';
+  html += '<div class="recent-bar-list">';
+  for (const s of recentSites) {
+    html += `<a class="recent-item" href="${esc(s.url)}" target="_blank" rel="noopener" data-id="${esc(s.id)}" title="${esc(s.title)}">
+      <img class="recent-item-img" src="${esc(s.favicon || faviconUrl(s.url))}" alt="" onerror="this.src='${FAVICON_FALLBACK}'">
+      <span class="recent-item-name">${esc(s.title)}</span>
+      <span class="recent-item-time">${timeAgo(s.lastUsed)}</span>
     </a>`;
   }
-  html += '<button class="btn-primary btn-add-site" data-action="add-site">＋ 添加网址</button>';
+  if (!recentSites.length) {
+    html += '<div class="recent-bar-empty">使用过的网址会出现在这里</div>';
+  }
+  html += '</div>';
   html += '</div>';
 
   if (!sorted.length) {
@@ -534,7 +495,6 @@ function bindTagDrag() {
   grid.addEventListener('dragstart', (e) => {
     const card = e.target.closest('.tag-card');
     if (!card) return;
-    // 从删除按钮或手柄上开始的不拖拽
     if (e.target.closest('.tag-card-delete')) { e.preventDefault(); return; }
     _dragSrcTag = card.dataset.tag;
     card.classList.add('dragging');
@@ -571,17 +531,13 @@ function bindTagDrag() {
     const targetTag = card.dataset.tag;
     if (targetTag === _dragSrcTag) return;
 
-    // 从 DOM 读取拖拽前的顺序，手动把源标签移到目标位置
     const oldOrder = [...grid.querySelectorAll('.tag-card')].map((el) => el.dataset.tag);
     const srcIdx = oldOrder.indexOf(_dragSrcTag);
     if (srcIdx === -1) return;
-    // 移除源元素
     const [moved] = oldOrder.splice(srcIdx, 1);
-    // 在目标元素前面插入
     const newTgtIdx = oldOrder.indexOf(targetTag);
     oldOrder.splice(newTgtIdx, 0, moved);
 
-    // 保存新顺序到 groups（过滤掉不存在的名称）
     const sites = await Store.getAll();
     const tagSet = new Set();
     sites.forEach((s) => (s.tags || []).forEach((t) => tagSet.add(t)));
@@ -590,6 +546,7 @@ function bindTagDrag() {
     await renderTags();
   });
 }
+
 let _searchTimer;
 async function handleSearch() {
   clearTimeout(_searchTimer);
@@ -597,9 +554,7 @@ async function handleSearch() {
     state.search = $search.value.trim();
     if (state.search && state.view !== 'tabs') {
       await renderSearch(state.search);
-      updateReadingBadge();
-      updateReadBadge();
-      updateTabsBadge();
+      updateBadges();
     } else {
       if (!state.search) resetPages();
       await render();
@@ -675,7 +630,6 @@ async function saveSite() {
   } else {
     await Store.add({ title: title || url, url, tags, description });
   }
-  // 自动收录新标签到分组列表，保证分组管理中可见且可排序
   if (tags.length) await Store.ensureGroups(tags);
   closeModal();
 }
@@ -688,7 +642,7 @@ async function exportJSON() {
   a.href = URL.createObjectURL(blob);
   a.download = `tabhub-sites-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
-  URL.revokeObjectURL(a.href);
+  setTimeout(() => URL.revokeObjectURL(a.href), 100);
 }
 
 async function importJSON(file) {
@@ -701,39 +655,31 @@ async function importJSON(file) {
   }
 }
 
-// ====== 待读/已读角标 ======
-async function updateReadingBadge() {
+// ====== 角标：合并 API 调用 ======
+async function updateBadges() {
+  // tabs 角标
+  try {
+    const tabs = await chrome.tabs.query({});
+    const $badgeTabs = document.getElementById('badgeTabs');
+    if ($badgeTabs) $badgeTabs.textContent = tabs.length > 0 ? String(tabs.length) : '';
+  } catch { /* ignore */ }
+
+  // reading + read 角标：共享 API 调用
   if (!ReadingList.isSupported()) return;
   const [entries, toggles] = await Promise.all([ReadingList.getAll(), Store.getReadToggle()]);
   const unread = entries.filter((e) => !isRead(e, toggles)).length;
-  const $badge = document.getElementById('badgeReading');
-  if ($badge) $badge.textContent = unread > 0 ? String(unread) : '';
-}
-
-async function updateReadBadge() {
-  if (!ReadingList.isSupported()) return;
-  const [entries, toggles] = await Promise.all([ReadingList.getAll(), Store.getReadToggle()]);
   const read = entries.filter((e) => isRead(e, toggles)).length;
-  const $badge = document.getElementById('badgeRead');
-  if ($badge) $badge.textContent = read > 0 ? String(read) : '';
-}
-
-async function updateTabsBadge() {
-  try {
-    const count = await chrome.tabs.query({});
-    const n = count.length;
-    const $badge = document.getElementById('badgeTabs');
-    if ($badge) $badge.textContent = n > 0 ? String(n) : '';
-  } catch { /* ignore */ }
+  const $badgeReading = document.getElementById('badgeReading');
+  const $badgeRead = document.getElementById('badgeRead');
+  if ($badgeReading) $badgeReading.textContent = unread > 0 ? String(unread) : '';
+  if ($badgeRead) $badgeRead.textContent = read > 0 ? String(read) : '';
 }
 
 // ====== 路由 ======
 async function render() {
   if (state.search && state.view !== 'tabs') {
     await renderSearch(state.search);
-    updateReadingBadge();
-    updateReadBadge();
-    updateTabsBadge();
+    updateBadges();
     return;
   }
   switch (state.view) {
@@ -744,9 +690,7 @@ async function render() {
     case 'read':      await renderRead(); break;
     case 'tags':      await renderTags(); break;
   }
-  updateReadingBadge();
-  updateReadBadge();
-  updateTabsBadge();
+  updateBadges();
 }
 
 function switchView(view) {
@@ -775,7 +719,13 @@ function bindSearch() {
 
 function bindContent() {
   $content.addEventListener('click', async (e) => {
-    // 卡片点击 → 记录使用 + 打开 URL（不点到 action 按钮时）
+    // 最近使用项：记录使用
+    const recentItem = e.target.closest('.recent-item');
+    if (recentItem && recentItem.dataset.id) {
+      Store.recordUse(recentItem.dataset.id);
+      return; // <a> 标签自然跳转
+    }
+
     const card = e.target.closest('.site-card');
     if (card && !e.target.closest('[data-action]')) {
       if (card.dataset.id) await Store.recordUse(card.dataset.id);
@@ -882,7 +832,6 @@ function bindContent() {
         const tab = _allTabs.find((t) => t.id === tabId);
         if (!tab || !tab.url) return;
         if (!/^https?:\/\//.test(tab.url)) { toast('仅支持 http/https 网页', 'info'); return; }
-        // 检查是否已在导航中
         const sites = await Store.getAll();
         if (sites.some((s) => s.url === tab.url)) {
           toast('该网址已在导航中', 'info');
@@ -932,7 +881,6 @@ function bindContent() {
           render();
         } catch (err) {
           console.error('操作待读失败:', err);
-          // 静默恢复真实状态（参照 tabzen 原仓库做法）
           if (!wasInReading) _readingUrlSet.delete(tab.url);
           render();
         }
@@ -941,7 +889,6 @@ function bindContent() {
     }
   });
 
-  // 新建分组 — 回车提交
   $content.addEventListener('keydown', async (e) => {
     if (e.key === 'Enter' && e.target.id === 'newGroupInput') {
       e.preventDefault();
@@ -959,7 +906,6 @@ function bindModal() {
   $modalOverlay.addEventListener('click', (e) => {
     if (e.target === $modalOverlay) closeModal();
   });
-  // URL 输入后自动抓取描述
   $inputUrl.addEventListener('blur', async () => {
     const url = $inputUrl.value.trim();
     if (!url || $inputDesc.value.trim()) return;
@@ -984,13 +930,11 @@ function bindModal() {
 
 function bindKeyboard() {
   document.addEventListener('keydown', (e) => {
-    // ⌘K / Ctrl+K → 聚焦搜索
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       $search.focus();
       $search.select();
     }
-    // Esc → 关闭弹窗 / 清除搜索
     if (e.key === 'Escape') {
       if ($modalOverlay.classList.contains('show')) {
         closeModal();
@@ -1000,7 +944,6 @@ function bindKeyboard() {
         render();
       }
     }
-    // 弹窗内回车 → 保存
     if (e.key === 'Enter' && $modalOverlay.classList.contains('show')) {
       saveSite();
     }
@@ -1008,12 +951,94 @@ function bindKeyboard() {
 }
 
 function bindImportExport() {
-  $btnExport.addEventListener('click', exportJSON);
-  $btnImport.addEventListener('click', () => $fileImport.click());
+  $btnExport.addEventListener('click', () => {
+    document.getElementById('settingsPopover')?.classList.remove('show');
+    exportJSON();
+  });
+  $btnImport.addEventListener('click', () => {
+    document.getElementById('settingsPopover')?.classList.remove('show');
+    $fileImport.click();
+  });
   $fileImport.addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (file) await importJSON(file);
     $fileImport.value = '';
+  });
+}
+
+// ====== 设置弹出菜单 ======
+function bindSettingsPopover() {
+  const $wrap = document.querySelector('.settings-wrap');
+  const $btn = document.getElementById('btnSettings');
+  const $popover = document.getElementById('settingsPopover');
+
+  $btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    $popover.classList.toggle('show');
+  });
+
+  // 点击外部关闭
+  document.addEventListener('click', (e) => {
+    if (!$wrap.contains(e.target)) $popover.classList.remove('show');
+  });
+
+  // Esc 关闭
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') $popover.classList.remove('show');
+  });
+}
+
+// ====== 同步 ======
+let _syncEnabled = false;
+
+async function toggleSync() {
+  const $badge = document.getElementById('syncBadge');
+
+  if (_syncEnabled) {
+    _syncEnabled = false;
+    await TabHubSync.setEnabled(false);
+    $badge.classList.remove('active');
+    toast('同步已关闭', 'info');
+    return;
+  }
+
+  if (!TabHubSync.isSupported()) {
+    toast('当前浏览器不支持 Chrome 账号同步', 'error');
+    return;
+  }
+
+  const localSites = await Store.getAll();
+  const merged = await TabHubSync.resolveConflicts(localSites);
+  if (merged && merged.length > localSites.length) {
+    const diff = merged.length - localSites.length;
+    await chrome.storage.local.set({ tabhub_sites: merged });
+    toast(`已从云端合并 ${diff} 条新网址`, 'success');
+  }
+
+  _syncEnabled = true;
+  await TabHubSync.setEnabled(true);
+  $badge.classList.add('active');
+
+  const sites = await Store.getAll();
+  await TabHubSync.syncToChrome(sites);
+  toast('同步已开启', 'success');
+}
+
+function bindSync() {
+  const $btn = document.getElementById('btnSync');
+  if (!$btn) return;
+
+  $btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleSync();
+    // 关闭 popover
+    document.getElementById('settingsPopover')?.classList.remove('show');
+  });
+
+  TabHubSync.isEnabled().then((enabled) => {
+    _syncEnabled = enabled;
+    const $badge = document.getElementById('syncBadge');
+    if ($badge && enabled) $badge.classList.add('active');
   });
 }
 
@@ -1026,9 +1051,19 @@ function init() {
   bindKeyboard();
   bindImportExport();
   bindFolderPicker();
+  bindSync();
+  bindSettingsPopover();
 
-  // 数据变化时自动刷新
-  Store.onChange(() => render());
+  // 数据变化时自动刷新（防抖 150ms 避免频繁重绘）
+  let _renderTimer;
+  Store.onChange(() => {
+    clearTimeout(_renderTimer);
+    _renderTimer = setTimeout(() => render(), 150);
+    // 自动同步到云端
+    if (_syncEnabled) {
+      Store.getAll().then((sites) => TabHubSync.scheduleSync(sites));
+    }
+  });
 
   // readingList 事件监听（Chrome 120+）
   if (ReadingList.isSupported()) {
@@ -1038,10 +1073,14 @@ function init() {
     if (rl.onEntryUpdated) rl.onEntryUpdated.addListener(() => render());
   }
 
-  // 标签页变化时刷新（仅在标签管理视图下重绘列表 + 角标）
-  if (chrome.tabs?.onCreated) chrome.tabs.onCreated.addListener(() => { updateTabsBadge(); if (state.view === 'tabs' && !state.search) render(); });
-  if (chrome.tabs?.onRemoved) chrome.tabs.onRemoved.addListener(() => { updateTabsBadge(); if (state.view === 'tabs' && !state.search) render(); });
-  if (chrome.tabs?.onUpdated) chrome.tabs.onUpdated.addListener(() => { if (state.view === 'tabs' && !state.search) render(); });
+  // 标签页变化时刷新（过滤无关事件）
+  if (chrome.tabs?.onCreated) chrome.tabs.onCreated.addListener(() => { updateBadges(); if (state.view === 'tabs' && !state.search) render(); });
+  if (chrome.tabs?.onRemoved) chrome.tabs.onRemoved.addListener(() => { updateBadges(); if (state.view === 'tabs' && !state.search) render(); });
+  if (chrome.tabs?.onUpdated) chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+    // 只在 URL 或标题变化时重绘，忽略 favicon/loading/audible 等频繁事件
+    if (!changeInfo.url && !changeInfo.title) return;
+    if (state.view === 'tabs' && !state.search) render();
+  });
 
   render();
 }

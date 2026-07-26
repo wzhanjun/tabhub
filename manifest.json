@@ -21,10 +21,14 @@
     "newtab": "newtab/index.html"
   },
   "background": {
-    "service_worker": "background/service-worker.js"
+    "service_worker": "background/service-worker.js",
+    "type": "module"
   },
   "permissions": ["storage", "bookmarks", "readingList", "tabs", "contextMenus", "scripting"],
   "host_permissions": ["https://*/*", "http://*/*"],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  },
   "commands": {
     "_execute_action": {
       "suggested_key": {
