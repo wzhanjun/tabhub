@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="popup.css">
+  <title>网址导航</title>
+</head>
+<body>
+  <div class="app">
+    <!-- ====== 头部 ====== -->
+    <header class="header">
+      <div class="header-brand">
+        <div class="logo-badge">⬡</div>
+        <div class="brand-text">
+          <div class="brand-name">TabHub</div>
+          <div class="brand-sub">快速访问你常用的网站</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btn-add-current" class="btn btn-icon" title="保存当前标签页">
+          <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <button id="btn-home" class="btn btn-icon" title="打开主页">
+          <svg class="icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- ====== 搜索框 ====== -->
+    <div class="search-bar">
+      <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input id="search" type="text" class="search-input" placeholder="搜索标题、网址或标签…" autocomplete="off" />
+      <button id="search-clear" class="search-clear" style="display:none" title="清除搜索">
+        <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+
+    <!-- ====== 统计栏 ====== -->
+    <div class="stats-bar">
+      <span id="result-count" class="result-count">0 个网站</span>
+      <select id="sort-select" class="sort-select">
+        <option value="date">最近添加</option>
+        <option value="title">按名称</option>
+        <option value="visits">最常访问</option>
+      </select>
+    </div>
+
+    <!-- ====== 网站列表 ====== -->
+    <div id="sites-list" class="sites-list"></div>
+
+    <!-- ====== 空状态 ====== -->
+    <div id="empty-state" class="empty-state" style="display:none">
+      <div class="empty-illustration">
+        <svg viewBox="0 0 120 80" fill="none">
+          <rect x="20" y="10" width="80" height="55" rx="6" fill="#F3F4F6" stroke="#E5E7EB" stroke-width="1.5"/>
+          <circle cx="32" cy="20" r="2" fill="#D1D5DB"/>
+          <circle cx="40" cy="20" r="2" fill="#D1D5DB"/>
+          <circle cx="48" cy="20" r="2" fill="#D1D5DB"/>
+          <rect x="30" y="30" width="40" height="4" rx="2" fill="#E5E7EB"/>
+          <rect x="30" y="38" width="30" height="4" rx="2" fill="#E5E7EB"/>
+          <rect x="30" y="46" width="50" height="4" rx="2" fill="#E5E7EB"/>
+          <rect x="30" y="54" width="25" height="4" rx="2" fill="#E5E7EB"/>
+        </svg>
+      </div>
+      <div class="empty-title">还没有保存任何网站</div>
+      <div class="empty-desc">点击上方「+」按钮保存当前页面</div>
+    </div>
+
+    <!-- ====== 底部栏 ====== -->
+    <footer class="footer">
+      <div class="footer-left">
+        <svg class="footer-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+        <span id="stats" class="stats-text">共 0 个网站 · 0 个标签</span>
+      </div>
+      <button id="btn-view-all" class="btn-view-all">
+        查看全部
+        <svg class="icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+    </footer>
+  </div>
+
+  <!-- ====== Toast 提示 ====== -->
+  <div id="toast" class="toast"></div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

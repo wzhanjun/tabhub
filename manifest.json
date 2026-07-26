@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "TabHub - 网址导航 & 书签待读",
+  "version": "1.0.0",
+  "description": "快捷网址导航 + 书签管理 + 待读列表，一个扩展全搞定。合并 TabNav 与 TabZen。",
+  "minimum_chrome_version": "120",
+  "icons": {
+    "16": "assets/icon-16.png",
+    "48": "assets/icon-48.png",
+    "128": "assets/icon-128.png"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "assets/icon-16.png",
+      "48": "assets/icon-48.png",
+      "128": "assets/icon-128.png"
+    }
+  },
+  "chrome_url_overrides": {
+    "newtab": "newtab/index.html"
+  },
+  "background": {
+    "service_worker": "background/service-worker.js"
+  },
+  "permissions": ["storage", "bookmarks", "readingList", "tabs", "contextMenus", "scripting"],
+  "host_permissions": ["https://*/*", "http://*/*"],
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+S",
+        "mac": "Command+Shift+S"
+      },
+      "description": "打开弹窗 / 快速保存当前页"
+    },
+    "open-tabhub": {
+      "suggested_key": {
+        "default": "Alt+T",
+        "mac": "Alt+T"
+      },
+      "description": "打开 TabHub 新标签页"
+    }
+  }
+}

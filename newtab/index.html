@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TabHub — 新标签页</title>
+  <link rel="stylesheet" href="newtab.css">
+</head>
+<body>
+  <div id="app">
+    <!-- ====== 侧边栏 ====== -->
+    <aside class="sidebar">
+      <div class="logo">
+        <span class="logo-icon">⬡</span>
+        <span class="logo-text">TabHub</span>
+      </div>
+      <nav class="nav">
+        <a class="nav-item active" data-view="tabs">
+          <span class="nav-icon">🌐</span><span>标签管理</span>
+          <span class="nav-badge" id="badgeTabs"></span>
+        </a>
+        <a class="nav-item" data-view="sites">
+          <span class="nav-icon">📌</span><span>网址导航</span>
+        </a>
+        <a class="nav-item" data-view="bookmarks">
+          <span class="nav-icon">🔖</span><span>书签浏览</span>
+        </a>
+        <a class="nav-item" data-view="reading">
+          <span class="nav-icon">📖</span><span>待读列表</span>
+          <span class="nav-badge" id="badgeReading"></span>
+        </a>
+        <a class="nav-item" data-view="read">
+          <span class="nav-icon">✅</span><span>已读列表</span>
+          <span class="nav-badge badge-read" id="badgeRead"></span>
+        </a>
+        <a class="nav-item" data-view="tags">
+          <span class="nav-icon">🏷️</span><span>分组管理</span>
+        </a>
+      </nav>
+      <div class="sidebar-footer">
+        <button class="btn-ghost" id="btnImport">📥 导入</button>
+        <button class="btn-ghost" id="btnExport">📤 导出</button>
+      </div>
+      <input type="file" id="fileImport" accept=".json" hidden>
+    </aside>
+
+    <!-- ====== 主区域 ====== -->
+    <main class="main">
+      <header class="topbar">
+        <div class="search-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+          </svg>
+          <input id="globalSearch" class="search-input" placeholder="搜索速记、书签、待读…" autocomplete="off">
+          <kbd class="search-kbd">⌘K</kbd>
+        </div>
+      </header>
+
+      <div class="content" id="content"><!-- 视图由 JS 渲染 --></div>
+    </main>
+  </div>
+
+  <!-- ====== 添加/编辑弹窗 ====== -->
+  <div class="modal-overlay" id="modalOverlay">
+    <div class="modal">
+      <h3 class="modal-title" id="modalTitle">添加网址</h3>
+      <div class="modal-body">
+        <label class="form-label">标题</label>
+        <input class="form-input" id="inputTitle" placeholder="网站名称">
+        <label class="form-label">网址</label>
+        <input class="form-input" id="inputUrl" placeholder="https://…">
+        <label class="form-label">标签<span class="form-hint">（逗号分隔）</span></label>
+        <input class="form-input" id="inputTags" placeholder="工具, 文档, 设计">
+        <label class="form-label">描述<span class="form-hint" id="descFetchHint"></span></label>
+        <textarea class="form-textarea" id="inputDesc" rows="2" placeholder="网站描述（自动抓取或手动输入）"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-ghost" id="btnCancel">取消</button>
+        <button class="btn-primary" id="btnSave">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====== 书签目录选择弹窗 ====== -->
+  <div class="modal-overlay" id="folderPickerOverlay">
+    <div class="modal" style="width:360px;">
+      <h3 class="modal-title">选择书签目录</h3>
+      <div class="folder-list" id="folderList"></div>
+      <div class="modal-footer">
+        <button class="btn-ghost" id="folderCancel">取消</button>
+        <button class="btn-primary" id="folderSave">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="newtab.js"></script>
+</body>
+</html>
