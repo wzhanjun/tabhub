@@ -7,8 +7,8 @@ def create_icon(size, path):
     draw = ImageDraw.Draw(img)
 
     # 圆角方块背景 (#6366f1)
-    margin = max(1, size // 8)
-    radius = max(2, size // 4)
+    margin = 0
+    radius = max(2, size // 5)
     draw.rounded_rectangle(
         [margin, margin, size - margin, size - margin],
         radius=radius, fill=(99, 102, 241, 255)
@@ -16,14 +16,14 @@ def create_icon(size, path):
 
     # 六边形顶点（尖顶朝上）
     cx, cy = size / 2, size / 2
-    r = size * 0.28
+    r = size * 0.35
     pts = []
     for i in range(6):
         a = math.pi / 3 * i - math.pi / 2
         pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
 
     # 六边形描边
-    lw = max(1, int(size * 0.07))
+    lw = max(1, int(size * 0.08))
     for i in range(6):
         draw.line([pts[i], pts[(i + 1) % 6]], fill=(255, 255, 255, 255), width=lw)
 

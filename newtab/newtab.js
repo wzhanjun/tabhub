@@ -1,10 +1,10 @@
 // newtab.js — 新标签页主逻辑
 import { Store } from '../lib/store.js';
-import { Bookmarks } from '../lib/bookmarks.js';
+import { Bookmarks, invalidateFlatCache } from '../lib/bookmarks.js';
 import { ReadingList } from '../lib/readinglist.js';
 import { GlobalSearch } from '../lib/search.js';
 import { TabHubSync } from '../lib/sync.js';
-import { faviconUrl, domain, timeAgo, emptyState, escapeHtml as esc } from '../lib/utils.js';
+import { faviconUrl, domain, timeAgo, emptyState, escapeHtml as esc, bindFaviconErrors } from '../lib/utils.js';
 
 // ====== 常量 ======
 const FAVICON_FALLBACK =
@@ -114,7 +114,7 @@ async function renderSites() {
   html += '<div class="recent-bar-list">';
   for (const s of recentSites) {
     html += `<a class="recent-item" href="${esc(s.url)}" target="_blank" rel="noopener" data-id="${esc(s.id)}" title="${esc(s.title)}">
-      <img class="recent-item-img" src="${esc(s.favicon || faviconUrl(s.url))}" alt="" onerror="this.src='${FAVICON_FALLBACK}'">
+      <img class="recent-item-img" src="${esc(s.favicon || faviconUrl(s.url))}" alt="" data-fallback="${FAVICON_FALLBACK}">
       <span class="recent-item-name">${esc(s.title)}</span>
       <span class="recent-item-time">${timeAgo(s.lastUsed)}</span>
     </a>`;
@@ -172,15 +172,14 @@ function renderSiteCard(s) {
   const desc = s.description ? `<div class="site-desc">${esc(s.description)}</div>` : '';
   return `<div class="site-card" data-id="${esc(s.id)}" data-url="${esc(s.url)}">
     <div class="site-card-head">
-      <img class="site-favicon" src="${esc(s.favicon || faviconUrl(s.url))}" alt="" onerror="this.src='${FAVICON_FALLBACK}'">
+      <img class="site-favicon" src="${esc(s.favicon || faviconUrl(s.url))}" alt="" data-fallback="${FAVICON_FALLBACK}">
       <div class="site-info">
         <div class="site-title">${esc(s.title)}</div>
         <div class="site-url">${esc(domain(s.url))}</div>
         ${desc}
       </div>
     </div>
-    ${tags ? `<div class="site-tags">${tags}</div>` : ''}
-    ${recent}
+    ${(tags || recent) ? `<div class="site-meta">${tags ? `<div class="site-tags">${tags}</div>` : ''}${recent}</div>` : ''}
     <div class="site-actions">
       <button class="btn-icon" data-action="edit" data-id="${esc(s.id)}" title="编辑">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
@@ -206,7 +205,7 @@ async function renderBookmarks() {
     for (const b of visible) {
       html += `<div class="bm-item">
         <a class="bm-item-link" href="${esc(b.url)}" target="_blank" rel="noopener" style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;color:inherit;text-decoration:none;">
-          <img src="${faviconUrl(b.url)}" alt="" onerror="this.src='${FAVICON_FALLBACK}'">
+          <img src="${faviconUrl(b.url)}" alt="" data-fallback="${FAVICON_FALLBACK}">
           <div class="bm-item-info">
             <div class="bm-item-title">${esc(b.title)}</div>
             <div class="bm-item-path">${esc(domain(b.url))}</div>
@@ -281,8 +280,10 @@ async function renderRead() {
 
 function renderReadingItem(entry, read) {
   const ts = entry.creationTime || entry.lastUpdateTime || Date.now();
-  return `<div class="reading-item ${read ? 'read' : ''}">
+  const fav = faviconUrl(entry.url);
+  return `<div class="reading-item ${read ? 'read' : ''}" data-action="reading-open" data-url="${esc(entry.url)}">
     <div class="reading-check" data-action="reading-toggle" data-url="${esc(entry.url)}" data-native-read="${entry.hasBeenRead ? '1' : '0'}">${read ? '✓' : ''}</div>
+    ${fav ? `<img class="reading-favicon" src="${esc(fav)}" alt="" data-fallback="${FAVICON_FALLBACK}">` : ''}
     <div class="reading-body">
       <div class="reading-title">${esc(entry.title)}</div>
       <div class="reading-meta">
@@ -292,7 +293,6 @@ function renderReadingItem(entry, read) {
       </div>
     </div>
     <div class="reading-actions">
-      <a class="btn-icon" href="${esc(entry.url)}" target="_blank" rel="noopener" title="打开">↗</a>
       <button class="btn-icon delete" data-action="reading-remove" data-url="${esc(entry.url)}" title="移除">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
       </button>
@@ -357,7 +357,7 @@ async function renderTabs() {
   for (const t of list) {
     const inReading = _readingUrlSet.has(t.url);
     html += `<div class="tab-item" data-action="tab-switch" data-tab-id="${t.id}" data-window-id="${t.windowId}">
-      <img class="tab-favicon" src="${esc(t.favIconUrl || faviconUrl(t.url))}" alt="" onerror="this.src='${FAVICON_FALLBACK}'">
+      <img class="tab-favicon" src="${esc(t.favIconUrl || faviconUrl(t.url))}" alt="" data-fallback="${FAVICON_FALLBACK}">
       <div class="tab-info">
         <div class="tab-title">${esc(t.title)}</div>
         <div class="tab-url">${esc(domain(t.url))}</div>
@@ -591,7 +591,7 @@ async function renderSearch(query) {
 
 function searchResult(title, url, badge) {
   return `<a class="search-result" href="${esc(url)}" target="_blank" rel="noopener">
-    <img src="${faviconUrl(url)}" alt="" onerror="this.src='${FAVICON_FALLBACK}'">
+    <img src="${faviconUrl(url)}" alt="" data-fallback="${FAVICON_FALLBACK}">
     <div class="search-result-info">
       <div class="search-result-title">${esc(title)}</div>
       <div class="search-result-url">${esc(domain(url))}</div>
@@ -718,6 +718,18 @@ function bindSearch() {
 }
 
 function bindContent() {
+  $content.addEventListener('error', (e) => {
+    const img = e.target;
+    if (img.tagName !== 'IMG') return;
+    const fb = img.nextElementSibling;
+    if (fb?.classList?.contains('favicon-fallback')) {
+      img.style.display = 'none';
+      fb.style.display = 'flex';
+    } else if (img.dataset.fallback) {
+      img.src = img.dataset.fallback;
+    }
+  }, true);
+
   $content.addEventListener('click', async (e) => {
     // 最近使用项：记录使用
     const recentItem = e.target.closest('.recent-item');
@@ -793,11 +805,17 @@ function bindContent() {
         render();
         break;
       }
+      case 'reading-open': {
+        if (e.target.closest('[data-action="reading-toggle"]') || e.target.closest('[data-action="reading-remove"]')) return;
+        window.open(el.dataset.url, '_blank');
+        break;
+      }
       case 'bm-delete': {
         e.preventDefault();
         e.stopPropagation();
         if (confirm('确认从书签中删除？')) {
-          await chrome.bookmarks.remove(el.dataset.id);
+          try { await chrome.bookmarks.remove(el.dataset.id); } catch {}
+          invalidateFlatCache();
           render();
         }
         break;

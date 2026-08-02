@@ -4,6 +4,20 @@
 
 import { Store } from '../lib/store.js';
 
+const NEWTAB_URL = chrome.runtime.getURL('newtab/index.html');
+
+// 打开 TabHub 主页：已有则切换，否则新建
+async function openTabHub() {
+  const tabs = await chrome.tabs.query({ url: NEWTAB_URL });
+  if (tabs.length > 0) {
+    const tab = tabs[0];
+    await chrome.windows.update(tab.windowId, { focused: true });
+    await chrome.tabs.update(tab.id, { active: true });
+    return;
+  }
+  chrome.tabs.create({});
+}
+
 // —— 安装 / 更新 ——
 chrome.runtime.onInstalled.addListener((details) => {
   chrome.contextMenus.create({
@@ -32,7 +46,6 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 
   if (!/^https?:\/\//.test(url)) return;
 
-  // 去重检查
   const existing = await Store.getAll();
   if (existing.some((s) => s.url === url)) return;
 
@@ -42,7 +55,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 // —— 快捷键：Alt+T 打开 TabHub 新标签页 ——
 chrome.commands.onCommand.addListener((command) => {
   if (command === 'open-tabhub') {
-    chrome.tabs.create({});
+    openTabHub();
   }
 });
 

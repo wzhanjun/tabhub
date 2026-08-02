@@ -4,7 +4,21 @@
  */
 
 import { Store } from '../lib/store.js';
-import { faviconUrl, domain, escapeHtml, timeAgo, getFallbackColor } from '../lib/utils.js';
+import { ReadingList } from '../lib/readinglist.js';
+import { faviconUrl, domain, escapeHtml, timeAgo, getFallbackColor, bindFaviconErrors } from '../lib/utils.js';
+
+const NEWTAB_URL = chrome.runtime.getURL('newtab/index.html');
+
+async function openTabHub() {
+  const tabs = await chrome.tabs.query({ url: NEWTAB_URL });
+  if (tabs.length > 0) {
+    const tab = tabs[0];
+    await chrome.windows.update(tab.windowId, { focused: true });
+    await chrome.tabs.update(tab.id, { active: true });
+    return;
+  }
+  chrome.tabs.create({});
+}
 
 /* ======================== 状态 ======================== */
 let allSites = [];
@@ -99,7 +113,7 @@ function renderSites() {
     const initial = (siteDomain[0] || '?').toUpperCase();
     const fallbackColor = getFallbackColor(site.url);
     const faviconHtml = favUrl
-      ? `<img class="site-favicon-img" src="${escapeHtml(favUrl)}" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" />
+      ? `<img class="site-favicon-img" src="${escapeHtml(favUrl)}" alt="" data-fb="1" />
          <span class="favicon-fallback" style="display:none;background:${fallbackColor}">${escapeHtml(initial)}</span>`
       : `<span class="favicon-fallback" style="background:${fallbackColor}">${escapeHtml(initial)}</span>`;
 
@@ -126,6 +140,7 @@ function renderSites() {
   });
 
   sitesList.innerHTML = html;
+  bindFaviconErrors(sitesList);
   // 仅首次渲染/数据变化时触发入场动画
   sitesList.classList.add('animate-in');
   clearTimeout(renderSites._animTimer);
@@ -143,7 +158,7 @@ function render() {
 }
 
 /* ======================== 保存当前页 ======================== */
-async function saveCurrentTab() {
+async function saveToNavList() {
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab || !tab.url) {
@@ -154,14 +169,12 @@ async function saveCurrentTab() {
       showToast('系统页面无法保存', 'warning');
       return;
     }
-    // 去重检查
     const existing = await Store.getAll();
     if (existing.some((s) => s.url === tab.url)) {
       showToast('该网址已存在', 'warning');
       return;
     }
 
-    // 自动获取网页描述
     let description = '';
     try {
       const [result] = await chrome.scripting.executeScript({
@@ -183,16 +196,74 @@ async function saveCurrentTab() {
       description,
     });
 
-    showToast('已保存', 'success');
+    showToast('已保存到导航列表', 'success');
   } catch {
     showToast('保存失败', 'error');
   }
 }
 
+async function saveToReadingList() {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab || !tab.url) {
+      showToast('无法获取当前页面', 'error');
+      return;
+    }
+    if (tab.url.startsWith('chrome://') || tab.url.startsWith('chrome-extension://') || tab.url.startsWith('edge://')) {
+      showToast('系统页面无法保存', 'warning');
+      return;
+    }
+    if (!ReadingList.isSupported()) {
+      showToast('当前 Chrome 版本不支持待读列表', 'warning');
+      return;
+    }
+
+    await ReadingList.add({ url: tab.url, title: tab.title || tab.url });
+    showToast('已保存到待读清单', 'success');
+  } catch (e) {
+    if (e.message && e.message.includes('already exists')) {
+      showToast('该网址已在待读清单中', 'warning');
+    } else {
+      showToast('保存失败', 'error');
+    }
+  }
+}
+
 /* ======================== 事件绑定 ======================== */
 function bindEvents() {
-  // 保存当前页
-  $('btn-add-current').addEventListener('click', saveCurrentTab);
+  const addBtnGroup = document.querySelector('.add-btn-group');
+  const addDropdown = $('add-dropdown-menu');
+
+  // 主按钮：直接保存到导航列表
+  $('btn-add-current').addEventListener('click', saveToNavList);
+
+  // 下拉箭头：切换下拉菜单
+  $('btn-add-dropdown').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isOpen = addDropdown.style.display !== 'none';
+    addDropdown.style.display = isOpen ? 'none' : 'block';
+    addBtnGroup.classList.toggle('open', !isOpen);
+  });
+
+  // 下拉菜单项
+  addDropdown.addEventListener('click', async (e) => {
+    const item = e.target.closest('.dropdown-item');
+    if (!item) return;
+    const target = item.dataset.target;
+    addDropdown.style.display = 'none';
+    addBtnGroup.classList.remove('open');
+    if (target === 'nav') {
+      await saveToNavList();
+    } else if (target === 'reading') {
+      await saveToReadingList();
+    }
+  });
+
+  // 点击外部关闭下拉
+  document.addEventListener('click', () => {
+    addDropdown.style.display = 'none';
+    addBtnGroup.classList.remove('open');
+  });
 
   // 搜索
   searchInput.addEventListener('input', (e) => {
@@ -264,14 +335,10 @@ function bindEvents() {
   });
 
   // 主页
-  $('btn-home').addEventListener('click', () => {
-    chrome.tabs.create({ url: chrome.runtime.getURL('newtab/index.html') });
-  });
+  $('btn-home').addEventListener('click', openTabHub);
 
   // 查看全部
-  $('btn-view-all').addEventListener('click', () => {
-    chrome.tabs.create({ url: chrome.runtime.getURL('newtab/index.html') });
-  });
+  $('btn-view-all').addEventListener('click', openTabHub);
 
   // 全局键盘
   document.addEventListener('keydown', (e) => {

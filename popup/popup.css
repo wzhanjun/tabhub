@@ -143,6 +143,83 @@ body {
   border-color: var(--primary-light);
 }
 
+/* Split add button */
+.add-btn-group {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.add-btn-main {
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+  border-right: none;
+}
+.add-btn-arrow {
+  width: 22px;
+  padding: 0;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  border-left: 1px solid var(--border);
+}
+.add-btn-arrow .icon-xs {
+  transition: transform var(--transition);
+}
+.add-btn-group.open .add-btn-arrow .icon-xs {
+  transform: rotate(180deg);
+}
+.add-btn-group.open .add-btn-main,
+.add-btn-group.open .add-btn-arrow {
+  background: var(--primary-light);
+  color: var(--primary);
+  border-color: var(--primary-light);
+}
+
+/* Dropdown menu */
+.dropdown-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 170px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  z-index: 100;
+  padding: 4px;
+  animation: dropdownIn 0.15s ease-out;
+}
+@keyframes dropdownIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-family: inherit;
+  color: var(--text);
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all var(--transition);
+  white-space: nowrap;
+}
+.dropdown-item:hover {
+  background: var(--primary-light);
+  color: var(--primary);
+}
+.dropdown-item .icon-sm {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+.dropdown-item:hover .icon-sm {
+  color: var(--primary);
+}
+
 /* ==========================================================================
    搜索框
    ========================================================================== */
